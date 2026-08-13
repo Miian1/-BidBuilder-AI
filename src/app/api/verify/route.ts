@@ -28,7 +28,6 @@ export async function GET(request: NextRequest) {
 
     // 2. Check if the token is still valid (not expired)
     if (new Date(tokenRow.expires_at) < new Date()) {
-      // Delete expired token
       await getSupabaseAdmin()
         .from("verification_tokens")
         .delete()
@@ -38,47 +37,48 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // 3. Token is valid — mark user as verified
     const userId = tokenRow.user_id;
 
+    // 3. Look up user email BEFORE generating magic link
+    const { data: userLookup, error: userLookupError } =
+      await getSupabaseAdmin().auth.admin.getUserById(userId);
+
+    const userEmail = userLookup?.user?.email;
+    if (!userEmail) {
+      console.error("[verify] Could not find user email for id:", userId);
+      return NextResponse.redirect(
+        new URL("/login?error=verification_failed", request.url)
+      );
+    }
+
+    // 4. Mark user as verified
     await getSupabaseAdmin().auth.admin.updateUserById(userId, {
       user_metadata: { is_verified: true },
     });
 
-    // 4. Delete the used token
+    // 5. Delete the used token
     await getSupabaseAdmin()
       .from("verification_tokens")
       .delete()
       .eq("id", tokenRow.id);
 
-    // 5. Generate a one-time magic link to auto-login the user
+    // 6. Generate a one-time magic link to auto-login the user
     const { data: linkData, error: linkError } =
       await getSupabaseAdmin().auth.admin.generateLink({
         type: "magiclink",
-        email: tokenRow.user_email || undefined,
+        email: userEmail,
         options: {
           redirectTo: `${origin}/auth/callback`,
         },
       });
 
-    // Look up user email if needed
-    const { data: userLookup } = await getSupabaseAdmin().auth.admin.getUserById(
-      userId
-    );
-    const userEmail = userLookup?.user?.email;
-
     let actionLink: string | null = null;
-
     if (!linkError && linkData) {
       actionLink =
-        linkData.properties?.action_link ??
-        (linkData as unknown as { action_link?: string }).action_link ??
-        null;
+        (linkData as unknown as { action_link?: string }).action_link ?? null;
     }
 
-    if (actionLink && userEmail) {
-      // Redirect to Supabase magic link which will set session cookies
-      // and then redirect to /auth/callback -> /dashboard
+    if (actionLink) {
       return NextResponse.redirect(actionLink);
     }
 
@@ -87,7 +87,7 @@ export async function GET(request: NextRequest) {
       new URL("/login?verified=true", request.url)
     );
   } catch (err) {
-    console.error("Verification error:", err);
+    console.error("[verify] Verification error:", err);
     return NextResponse.redirect(
       new URL("/login?error=verification_failed", request.url)
     );

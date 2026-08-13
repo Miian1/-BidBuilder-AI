@@ -72,10 +72,14 @@ export async function POST(request: NextRequest) {
       });
 
     if (tokenError) {
+      // Log the FULL Supabase error for debugging
+      console.error("[register] Token insert failed:", JSON.stringify(tokenError, null, 2));
+      console.error("[register] Supabase URL set:", !!process.env.NEXT_PUBLIC_SUPABASE_URL);
+      console.error("[register] Service role key set:", !!process.env.SUPABASE_SERVICE_ROLE_KEY);
       // Clean up the created user if token insertion fails
       await getSupabaseAdmin().auth.admin.deleteUser(userId);
       return NextResponse.json(
-        { error: "Failed to create verification token. Please try again." },
+        { error: "Failed to create verification token. Please try again.", detail: tokenError.message, code: tokenError.code },
         { status: 500 }
       );
     }
@@ -97,9 +101,9 @@ export async function POST(request: NextRequest) {
       { status: 201 }
     );
   } catch (err) {
-    console.error("Registration error:", err);
+    console.error("[register] Unhandled error:", err);
     return NextResponse.json(
-      { error: "Something went wrong. Please try again." },
+      { error: "Something went wrong. Please try again.", detail: err instanceof Error ? err.message : String(err) },
       { status: 500 }
     );
   }

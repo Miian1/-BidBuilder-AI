@@ -45,7 +45,7 @@ export default function RegisterPage() {
       const data = await res.json();
 
       if (!res.ok) {
-        setError(data.error || "Registration failed.");
+        setError(data.detail || data.error || "Registration failed.");
         return;
       }
 
