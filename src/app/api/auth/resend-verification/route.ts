@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase/admin";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { sendEmail, buildVerificationEmail } from "@/lib/brevo";
 import { z } from "zod";
 import { randomUUID } from "crypto";
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
     const origin = new URL(request.url).origin;
 
     // Find the user by email
-    const { data: users, error: listError } = await supabaseAdmin.auth.admin
+    const { data: users, error: listError } = await getSupabaseAdmin().auth.admin
       .listUsers({
         filters: { email: email },
         perPage: 1,
@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Delete any existing tokens for this user
-    await supabaseAdmin
+    await getSupabaseAdmin()
       .from("verification_tokens")
       .delete()
       .eq("user_id", user.id);
@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
     const token = randomUUID();
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
 
-    await supabaseAdmin.from("verification_tokens").insert({
+    await getSupabaseAdmin().from("verification_tokens").insert({
       user_id: user.id,
       token,
       expires_at: expiresAt,

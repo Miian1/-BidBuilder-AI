@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase/admin";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { sendEmail, buildVerificationEmail } from "@/lib/brevo";
 import { z } from "zod";
 import { randomUUID } from "crypto";
@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
 
     // Create the user in Supabase Auth (auto-confirmed so we handle verification ourselves)
     const { data: userData, error: userError } =
-      await supabaseAdmin.auth.admin.createUser({
+      await getSupabaseAdmin().auth.admin.createUser({
         email,
         password,
         email_confirm: true,
@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
     const token = randomUUID();
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
 
-    const { error: tokenError } = await supabaseAdmin
+    const { error: tokenError } = await getSupabaseAdmin()
       .from("verification_tokens")
       .insert({
         user_id: userId,
@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
 
     if (tokenError) {
       // Clean up the created user if token insertion fails
-      await supabaseAdmin.auth.admin.deleteUser(userId);
+      await getSupabaseAdmin().auth.admin.deleteUser(userId);
       return NextResponse.json(
         { error: "Failed to create verification token. Please try again." },
         { status: 500 }

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase/admin";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 export async function GET(request: NextRequest) {
   try {
@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
     const origin = new URL(request.url).origin;
 
     // 1. Check if the token exists in the DB
-    const { data: tokenRow, error: tokenError } = await supabaseAdmin
+    const { data: tokenRow, error: tokenError } = await getSupabaseAdmin()
       .from("verification_tokens")
       .select("*")
       .eq("token", token)
@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
     // 2. Check if the token is still valid (not expired)
     if (new Date(tokenRow.expires_at) < new Date()) {
       // Delete expired token
-      await supabaseAdmin
+      await getSupabaseAdmin()
         .from("verification_tokens")
         .delete()
         .eq("id", tokenRow.id);
@@ -41,19 +41,19 @@ export async function GET(request: NextRequest) {
     // 3. Token is valid — mark user as verified
     const userId = tokenRow.user_id;
 
-    await supabaseAdmin.auth.admin.updateUserById(userId, {
+    await getSupabaseAdmin().auth.admin.updateUserById(userId, {
       user_metadata: { is_verified: true },
     });
 
     // 4. Delete the used token
-    await supabaseAdmin
+    await getSupabaseAdmin()
       .from("verification_tokens")
       .delete()
       .eq("id", tokenRow.id);
 
     // 5. Generate a one-time magic link to auto-login the user
     const { data: linkData, error: linkError } =
-      await supabaseAdmin.auth.admin.generateLink({
+      await getSupabaseAdmin().auth.admin.generateLink({
         type: "magiclink",
         email: tokenRow.user_email || undefined,
         options: {
@@ -62,7 +62,7 @@ export async function GET(request: NextRequest) {
       });
 
     // Look up user email if needed
-    const { data: userLookup } = await supabaseAdmin.auth.admin.getUserById(
+    const { data: userLookup } = await getSupabaseAdmin().auth.admin.getUserById(
       userId
     );
     const userEmail = userLookup?.user?.email;
